@@ -8,10 +8,17 @@
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- start dates ---------- */
-  // Local midnight on those dates (month is 0-based), so the day rolls over at
-  // midnight where she is reading it, not at a fixed UTC offset.
-  var MEET = new Date(2025, 8, 1).getTime();
-  var CONFESS = new Date(2025, 8, 4).getTime();
+  // Calendar days between two local dates. Elapsed-milliseconds maths drifts by
+  // an hour across a DST change and can land a whole day off, so count dates.
+  var MEET_DATE = new Date(2025, 8, 1);
+  var CONFESS_DATE = new Date(2025, 8, 4);
+
+  function calendarDaysSince(from) {
+    var now = new Date();
+    var a = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
+    var b = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.round((b - a) / 86400000);
+  }
 
   /* ---------- helpers ---------- */
   function $(id) { return document.getElementById(id); }
@@ -109,20 +116,15 @@
   }
 
   function tick() {
-    var now = Date.now();
-    var diff = Math.max(0, now - MEET);
-    var days = Math.floor(diff / 86400000);
-    var hours = Math.floor(diff / 3600000) % 24;
-    var mins = Math.floor(diff / 60000) % 60;
-    var secs = Math.floor(diff / 1000) % 60;
+    var now = new Date();
+    var days = calendarDaysSince(MEET_DATE);
 
     setNum(mDays, days);
-    setNum(mHours, pad2(hours));
-    setNum(mMins, pad2(mins));
-    setNum(mSecs, pad2(secs));
+    setNum(mHours, pad2(now.getHours()));
+    setNum(mMins, pad2(now.getMinutes()));
+    setNum(mSecs, pad2(now.getSeconds()));
 
-    var cd = Math.max(0, Math.floor((now - CONFESS) / 86400000));
-    setNum(cDays, cd);
+    setNum(cDays, calendarDaysSince(CONFESS_DATE));
   }
   tick();
   setInterval(tick, 1000);
