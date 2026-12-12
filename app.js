@@ -397,7 +397,7 @@
       } else {
         fig.classList.add("in");
       }
-    });
+    }); 
   }
 
   function loadPhotos() {
@@ -418,7 +418,10 @@
   loadPhotos();
 
   /* ============================================================
-     9. Our song — local mp3 first, YouTube fallback
+     9. Our song
+     The mp3 at audio/perfect.mp3 is the source when it exists. Otherwise the
+     sound comes from a YouTube player parked off-screen: the custom player is
+     the only thing on screen and the video is never visible.
      ============================================================ */
   var stage = $("songStage");
   var player = $("player");
@@ -432,13 +435,34 @@
   var tDur = $("tDur");
   var songNote = $("songNote");
   var VIDEO_ID = "2Vv-BfVoq4g";
-  var fellBack = false;
+
+  var source = "none";        // "mp3" | "yt"
+  var ytPlayer = null;
+  var ytReady = false;
+  var ytWantsPlay = false;
+  var ytApiRequested = false;
+  var currentDur = 0;
 
   function fmt(sec) {
     if (!isFinite(sec) || sec < 0) sec = 0;
     var m = Math.floor(sec / 60);
     var s = Math.floor(sec % 60);
     return m + ":" + (s < 10 ? "0" + s : s);
+  }
+
+  function setState(state) {
+    if (player) player.setAttribute("data-state", state);
+  }
+
+  function setNote(text) {
+    if (songNote) songNote.textContent = text;
+  }
+
+  function paint(p) {
+    p = Math.min(1, Math.max(0, p || 0));
+    if (seekFill) seekFill.style.width = (p * 100).toFixed(2) + "%";
+    if (seekThumb) seekThumb.style.right = (p * 100).toFixed(2) + "%";
+    if (seek) seek.setAttribute("aria-valuenow", Math.round(p * 100));
   }
 
   /* waveform bars */
@@ -453,96 +477,151 @@
     }
   }
 
-  function setState(state) {
-    if (player) player.setAttribute("data-state", state);
+  /* ---------- hidden YouTube source ---------- */
+  function loadYtApi(cb) {
+    if (window.YT && window.YT.Player) { cb(); return; }
+    if (!ytApiRequested) {
+      ytApiRequested = true;
+      var prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = function () {
+        if (typeof prev === "function") { try { prev(); } catch (e) {} }
+        cb();
+      };
+      var tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+      return;
+    }
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      if (window.YT && window.YT.Player) { clearInterval(timer); cb(); }
+      else if (tries > 100) { clearInterval(timer); }
+    }, 100);
   }
 
-  function paint(p) {
-    p = Math.min(1, Math.max(0, p || 0));
-    if (seekFill) seekFill.style.width = (p * 100).toFixed(2) + "%";
-    if (seekThumb) seekThumb.style.right = (p * 100).toFixed(2) + "%";
-    if (seek) seek.setAttribute("aria-valuenow", Math.round(p * 100));
+  function buildYtPlayer() {
+    // Parked off-screen rather than display:none, which can stop playback.
+    var holder = document.createElement("div");
+    holder.setAttribute("aria-hidden", "true");
+    holder.style.cssText =
+      "position:fixed;left:-10000px;top:0;width:320px;height:180px;" +
+      "opacity:0.01;pointer-events:none;overflow:hidden;z-index:-1;";
+    var inner = document.createElement("div");
+    holder.appendChild(inner);
+    document.body.appendChild(holder);
+
+    ytPlayer = new window.YT.Player(inner, {
+      videoId: VIDEO_ID,
+      width: 320,
+      height: 180,
+      playerVars: {
+        autoplay: 0,
+        controls: 0,
+        disablekb: 1,
+        modestbranding: 1,
+        rel: 0,
+        playsinline: 1,
+        origin: window.location.origin
+      },
+      events: {
+        onReady: function () {
+          ytReady = true;
+          try { ytPlayer.setVolume(100); } catch (e) {}
+          if (ytWantsPlay) { ytWantsPlay = false; try { ytPlayer.playVideo(); } catch (e) {} }
+        },
+        onStateChange: function (e) {
+          var S = window.YT && window.YT.PlayerState;
+          if (!S) return;
+          if (e.data === S.PLAYING) { setState("playing"); setNote("شغالة"); }
+          else if (e.data === S.PAUSED) { setState("paused"); setNote("وقفت"); }
+          else if (e.data === S.ENDED) {
+            setState("idle"); paint(0);
+            if (tCur) tCur.textContent = fmt(0);
+            setNote("خلصت. شغّلها تاني وقت ما تحب");
+          }
+        },
+        onError: function () { setNote("مش قادر أشغّل الأغنية دلوقتي"); }
+      }
+    });
   }
 
-  function fallbackToYouTube(reason) {
-    if (fellBack || !stage) return;
-    fellBack = true;
-    try { audio.pause(); } catch (e) {}
-    setState("fallback");
-    stage.innerHTML = "";
-
-    var wrapEl = document.createElement("div");
-    wrapEl.className = "song-embed";
-    var iframe = document.createElement("iframe");
-    iframe.src = "https://www.youtube-nocookie.com/embed/" + VIDEO_ID +
-      "?autoplay=1&rel=0&modestbranding=1&playsinline=1";
-    iframe.title = "Perfect — Ed Sheeran";
-    iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
-    iframe.allowFullscreen = true;
-    iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
-    wrapEl.appendChild(iframe);
-    stage.appendChild(wrapEl);
-
-    var note = document.createElement("p");
-    note.className = "song-note";
-    note.textContent = "الأغنية بتشتغل من يوتيوب";
-    stage.appendChild(note);
+  function startYouTube() {
+    if (source === "yt") return;
+    source = "yt";
+    ytWantsPlay = true;
+    setNote("بجهّز الأغنية…");
+    if (ytPlayer) { if (ytReady) { try { ytPlayer.playVideo(); } catch (e) {} } return; }
+    loadYtApi(buildYtPlayer);
   }
 
-  if (audio && playBtn) {
-    var dur = 0;
-
-    audio.addEventListener("loadedmetadata", function () {
-      dur = audio.duration || 0;
-      if (tDur) tDur.textContent = fmt(dur);
-    });
-    audio.addEventListener("durationchange", function () {
-      dur = audio.duration || 0;
-      if (tDur && isFinite(dur)) tDur.textContent = fmt(dur);
-    });
-    audio.addEventListener("timeupdate", function () {
-      if (!dur || !isFinite(dur)) dur = audio.duration || 0;
-      if (dur > 0) paint(audio.currentTime / dur);
-      if (tCur) tCur.textContent = fmt(audio.currentTime);
-    });
+  if (playBtn && audio) {
     audio.addEventListener("play", function () {
+      if (source === "none") source = "mp3";
+      if (source !== "mp3") return;
       setState("playing");
-      if (songNote) songNote.textContent = "شغالة";
+      setNote("شغالة");
     });
     audio.addEventListener("pause", function () {
-      if (fellBack) return;
+      if (source !== "mp3") return;
       setState(audio.currentTime > 0 ? "paused" : "idle");
-      if (songNote) songNote.textContent = audio.currentTime > 0 ? "وقفت" : "دوس على الزرار وشغّلها";
+      setNote(audio.currentTime > 0 ? "وقفت" : "دوس على الزرار وشغّلها");
     });
     audio.addEventListener("ended", function () {
+      if (source !== "mp3") return;
       setState("idle");
       paint(0);
       if (tCur) tCur.textContent = fmt(0);
-      if (songNote) songNote.textContent = "خلصت. شغّلها تاني وقت ما تحب";
-    });
-    audio.addEventListener("error", function () {
-      fallbackToYouTube("error");
+      setNote("خلصت. شغّلها تاني وقت ما تحب");
     });
 
     playBtn.addEventListener("click", function () {
-      if (fellBack) return;
-      if (!audio.paused) { audio.pause(); return; }
+      if (source === "yt") {
+        if (!ytPlayer || !ytReady) { ytWantsPlay = true; return; }
+        var st = -1;
+        try { st = ytPlayer.getPlayerState(); } catch (e) {}
+        if (st === 1) { try { ytPlayer.pauseVideo(); } catch (e) {} }
+        else { try { ytPlayer.playVideo(); } catch (e) {} }
+        return;
+      }
 
+      if (source === "mp3") {
+        if (!audio.paused) { audio.pause(); return; }
+        var again = audio.play();
+        if (again && again.catch) again.catch(function () { startYouTube(); });
+        return;
+      }
+
+      // First tap: the file if it is there, otherwise the hidden player.
       var attempt;
       try {
         attempt = audio.play();
       } catch (err) {
-        fallbackToYouTube("play-threw");
+        startYouTube();
         return;
       }
       if (attempt && typeof attempt.catch === "function") {
-        attempt.catch(function () {
-          // Missing / unplayable file lands here; a user-gesture block would not,
-          // because this is a real tap.
-          fallbackToYouTube("play-rejected");
-        });
+        attempt.catch(function () { startYouTube(); });
       }
     });
+
+    /* one ticker feeds the seek bar and the times from whichever source is live */
+    setInterval(function () {
+      var cur = 0, dur = 0;
+      if (source === "yt" && ytPlayer && ytReady) {
+        try {
+          cur = ytPlayer.getCurrentTime() || 0;
+          dur = ytPlayer.getDuration() || 0;
+        } catch (e) {}
+      } else {
+        cur = audio.currentTime || 0;
+        dur = audio.duration || 0;
+      }
+      currentDur = dur;
+      if (dur > 0) paint(cur / dur);
+      if (tCur) tCur.textContent = fmt(cur);
+      if (tDur) tDur.textContent = fmt(dur);
+    }, 250);
 
     /* seeking */
     var dragging = false;
@@ -553,35 +632,44 @@
       return Math.min(1, Math.max(0, (r.right - e.clientX) / r.width));
     }
 
+    function seekTo(ratio) {
+      if (!currentDur) return;
+      var t = ratio * currentDur;
+      if (source === "yt" && ytPlayer && ytReady) {
+        try { ytPlayer.seekTo(t, true); } catch (e) {}
+      } else {
+        try { audio.currentTime = t; } catch (e) {}
+      }
+      paint(ratio);
+    }
+
     if (seek) {
       seek.addEventListener("pointerdown", function (e) {
-        if (!dur) return;
+        if (!currentDur) return;
         dragging = true;
         try { seek.setPointerCapture(e.pointerId); } catch (err) {}
-        var p = ratioFromEvent(e);
-        paint(p);
-        audio.currentTime = p * dur;
+        seekTo(ratioFromEvent(e));
       });
       seek.addEventListener("pointermove", function (e) {
-        if (!dragging || !dur) return;
-        var p = ratioFromEvent(e);
-        paint(p);
-        audio.currentTime = p * dur;
+        if (!dragging) return;
+        seekTo(ratioFromEvent(e));
       });
       seek.addEventListener("pointerup", function () { dragging = false; });
       seek.addEventListener("pointercancel", function () { dragging = false; });
 
       seek.addEventListener("keydown", function (e) {
-        if (!dur) return;
-        var step = e.key === "ArrowLeft" ? -5 : e.key === "ArrowRight" ? 5 : 0;
+        if (!currentDur) return;
+        var step = e.key === "ArrowLeft" ? 5 : e.key === "ArrowRight" ? -5 : 0;
         if (!step) return;
         e.preventDefault();
-        // RTL: left arrow moves forward in time
-        audio.currentTime = Math.min(dur, Math.max(0, audio.currentTime - step));
-        paint(audio.currentTime / dur);
+        var next = Math.min(1, Math.max(0, (source === "yt" && ytPlayer && ytReady
+          ? (ytPlayer.getCurrentTime() || 0)
+          : audio.currentTime) + step));
+        seekTo(next / currentDur);
       });
     }
   }
+
   /* ============================================================
      10. Word-by-word blur reveal
      ============================================================ */
