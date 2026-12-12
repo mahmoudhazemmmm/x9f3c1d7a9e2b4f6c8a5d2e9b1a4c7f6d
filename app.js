@@ -397,7 +397,7 @@
       } else {
         fig.classList.add("in");
       }
-    }); 
+    });
   }
 
   function loadPhotos() {
@@ -565,7 +565,7 @@
     audio.addEventListener("pause", function () {
       if (source !== "mp3") return;
       setState(audio.currentTime > 0 ? "paused" : "idle");
-      setNote(audio.currentTime > 0 ? "وقفت" : "دوس على الزرار وشغّلها");
+      setNote(audio.currentTime > 0 ? "وقفت" : "دوسي على الزرار وشغّلها");
     });
     audio.addEventListener("ended", function () {
       if (source !== "mp3") return;
