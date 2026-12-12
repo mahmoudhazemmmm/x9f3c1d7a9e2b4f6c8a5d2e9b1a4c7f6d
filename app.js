@@ -437,6 +437,8 @@
   var VIDEO_ID = "2Vv-BfVoq4g";
 
   var source = "none";        // "mp3" | "yt"
+  var START_AT = 20;          // the song opens at 0:20 on a fresh start
+  var didStart = false;
   var ytPlayer = null;
   var ytReady = false;
   var ytWantsPlay = false;
@@ -463,6 +465,20 @@
     if (seekFill) seekFill.style.width = (p * 100).toFixed(2) + "%";
     if (seekThumb) seekThumb.style.right = (p * 100).toFixed(2) + "%";
     if (seek) seek.setAttribute("aria-valuenow", Math.round(p * 100));
+  }
+
+  function applyStartOffset() {
+    if (didStart) return;
+    didStart = true;
+    if (source === "mp3") {
+      try {
+        if (!audio.duration || audio.duration > START_AT) audio.currentTime = START_AT;
+      } catch (e) {}
+    } else if (ytPlayer && ytReady) {
+      try { ytPlayer.seekTo(START_AT, true); } catch (e) {}
+    }
+    if (tCur) tCur.textContent = fmt(START_AT);
+    if (currentDur > START_AT) paint(START_AT / currentDur);
   }
 
   /* waveform bars */
@@ -533,12 +549,13 @@
         onStateChange: function (e) {
           var S = window.YT && window.YT.PlayerState;
           if (!S) return;
-          if (e.data === S.PLAYING) { setState("playing"); setNote("شغالة"); }
+          if (e.data === S.PLAYING) { setState("playing"); setNote("شغالة"); applyStartOffset(); }
           else if (e.data === S.PAUSED) { setState("paused"); setNote("وقفت"); }
           else if (e.data === S.ENDED) {
             setState("idle"); paint(0);
             if (tCur) tCur.textContent = fmt(0);
             setNote("خلصت. شغّلها تاني وقت ما تحب");
+            didStart = false;
           }
         },
         onError: function () { setNote("مش قادر أشغّل الأغنية دلوقتي"); }
@@ -556,11 +573,13 @@
   }
 
   if (playBtn && audio) {
+    setNote("دوسي على الزرار وشغّلها");
     audio.addEventListener("play", function () {
       if (source === "none") source = "mp3";
       if (source !== "mp3") return;
       setState("playing");
       setNote("شغالة");
+      applyStartOffset();
     });
     audio.addEventListener("pause", function () {
       if (source !== "mp3") return;
@@ -573,6 +592,7 @@
       paint(0);
       if (tCur) tCur.textContent = fmt(0);
       setNote("خلصت. شغّلها تاني وقت ما تحب");
+      didStart = false;
     });
 
     playBtn.addEventListener("click", function () {
