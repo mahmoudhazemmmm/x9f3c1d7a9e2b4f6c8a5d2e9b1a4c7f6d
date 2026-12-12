@@ -532,6 +532,7 @@
       width: 320,
       height: 180,
       playerVars: {
+        start: START_AT,
         autoplay: 0,
         controls: 0,
         disablekb: 1,
