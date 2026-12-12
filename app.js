@@ -8,8 +8,10 @@
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- start dates ---------- */
-  var MEET = new Date("2025-09-01T00:00:00+03:00").getTime();
-  var CONFESS = new Date("2025-09-04T00:00:00+03:00").getTime();
+  // Local midnight on those dates (month is 0-based), so the day rolls over at
+  // midnight where she is reading it, not at a fixed UTC offset.
+  var MEET = new Date(2025, 8, 1).getTime();
+  var CONFESS = new Date(2025, 8, 4).getTime();
 
   /* ---------- helpers ---------- */
   function $(id) { return document.getElementById(id); }
