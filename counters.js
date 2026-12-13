@@ -40,3 +40,20 @@
   tick();
   setInterval(tick, 1000);
 })();
+
+/* Photo vault: bring in the card deck. deck.css and deck.js are loaded from here
+   because this is the small script the page already includes, and it runs after
+   the DOM is parsed. If deck.js cannot run, the plain grid from app.js stays. */
+(function () {
+  "use strict";
+  if (!document.getElementById("gallery")) return;
+  if (!document.querySelector('link[href="deck.css"]')) {
+    var css = document.createElement("link");
+    css.rel = "stylesheet";
+    css.href = "deck.css";
+    document.head.appendChild(css);
+  }
+  var deckScript = document.createElement("script");
+  deckScript.src = "deck.js";
+  document.body.appendChild(deckScript);
+})();
