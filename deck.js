@@ -10,6 +10,9 @@
 (function () {
   "use strict";
 
+  if (window.__ronniDeck) return;
+  window.__ronniDeck = true;
+
   var gallery = document.getElementById("gallery");
   if (!gallery || !gallery.parentNode) return;
 
