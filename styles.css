@@ -823,6 +823,13 @@ body.has-pointer .cursor-glow { opacity: 1; }
 }
 .gallery:empty { display: none; }
 
+/* one photo on its own gets the whole width, in portrait, so it reads as a
+   photograph rather than a thumbnail; the grid returns to normal at two */
+.gallery figure:only-child {
+  grid-column: 1 / -1;
+  aspect-ratio: 4 / 5;
+}
+
 .gallery figure {
   margin: 0;
   position: relative;
@@ -1196,6 +1203,17 @@ body.has-pointer .cursor-glow { opacity: 1; }
   color: var(--cream-faint);
 }
 
+
+/* the closing signature */
+.sign-off {
+  font-family: var(--font-serif);
+  font-size: clamp(0.9rem, 3.6vw, 1rem);
+  color: var(--gold);
+  opacity: 0.92;
+  margin: 0;
+  padding-block: 0.2rem;
+}
+
 /* ============================================================
    LIGHTBOX
    ============================================================ */
@@ -1368,4 +1386,4 @@ body.has-pointer .cursor-glow { opacity: 1; }
   .play-btn-ring { display: none; }
   .player[data-state="playing"] .vinyl { animation: none; }
   .wave i { animation: none; transform: scaleY(0.6); }
-  }
+}
