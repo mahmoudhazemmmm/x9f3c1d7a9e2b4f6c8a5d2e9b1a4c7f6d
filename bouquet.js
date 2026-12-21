@@ -26,11 +26,26 @@
   var TULIP_HEIGHT = 1.24, TULIP_WIDTH = 1.16, DEW_PER_PETAL = 3;
   var LEAF_COUNT = 20, SPRAY_COUNT = 40, BLOSSOMS_PER_SPRAY = 11;
 
+  /* Detail knobs. A phone gets a coarser, cheaper bouquet that still reads
+     the same from where it is seen; a desktop keeps the full grid. */
+  var LEAF_FULL = LEAF_COUNT, SPRAY_FULL = SPRAY_COUNT, BLOSSOM_FULL = BLOSSOMS_PER_SPRAY;
+  var COARSE = false;
+
   var TURN_ANGLE = 23.0, SWAY = 0.05, BREATH = 0.22;
   var CAMERA_TILT = 20.0, CAMERA_DISTANCE = 17.0, VIEW_WIDTH = 5.7, CENTER_HEIGHT = -0.55;
 
   var SUN_SHADOW = 0.30, SUN_DRIFT = 0.9, DUST_COUNT = 70, DUST_SIZE = 24, RAY_LIGHT = 0.30, GROW_GLOW = 0.95;
   var PETAL_COUNT = 190, FALLING_PETALS = 30, PETAL_SIZE_MIN = 0.17, PETAL_SIZE_MAX = 0.30;
+  var DUST_FULL = DUST_COUNT, PETAL_FULL = PETAL_COUNT, FALLING_FULL = FALLING_PETALS;
+  function setDetail(coarse) {
+    COARSE = coarse;
+    LEAF_COUNT = coarse ? 10 : LEAF_FULL;
+    SPRAY_COUNT = coarse ? 16 : SPRAY_FULL;
+    BLOSSOMS_PER_SPRAY = coarse ? 5 : BLOSSOM_FULL;
+    DUST_COUNT = coarse ? 28 : DUST_FULL;
+    PETAL_COUNT = coarse ? 90 : PETAL_FULL;
+    FALLING_PETALS = coarse ? 12 : FALLING_FULL;
+  }
   var VORTEX_TURNS = 1.6, VORTEX_ARMS = 3, VORTEX_FLIGHT = 0.52;
 
   var CHAR_SIZE = 9, LINE_HEIGHT = 0.95, CELL_FILL = 0.56, BRIGHTNESS = 1.55, OUTLINE = 0.52,
@@ -621,7 +636,7 @@
     this._item(BLOSSOM_M, k / SPRAY_COUNT, [end[0] - KNOT[0], end[1] - KNOT[1], end[2] - KNOT[2]]);
     var path = this._stem(end, 0.014, TWIG_COLOR, STEM_M);
     var base = BLOSSOM_COLORS[rng.integers(BLOSSOM_COLORS.length)];
-    var NB = Math.max(30, Math.floor(0.10 / (sp * sp)));
+    var NB = Math.max(COARSE ? 14 : 30, Math.floor(0.10 / (sp * sp)));
     var ball = new Float32Array(NB * 3);
     for (i = 0; i < NB; i++) { var nv = norm3(rng.normal3()); ball[i*3] = nv[0]; ball[i*3+1] = nv[1]; ball[i*3+2] = nv[2]; }
     var PN = path.length / 3;
@@ -1213,7 +1228,7 @@
   /* ============================================================
      Painter: glyph atlas, character choice, light rays, dust, HUD
      ============================================================ */
-  function Painter(canvas, width, height, scale) {
+  function Painter(canvas, width, height, scale, colsTarget) {
     this.scale = scale;
     this.cssW = width; this.cssH = height;
     this.W = Math.round(width * scale);
@@ -1224,7 +1239,7 @@
     this.ctx.textAlign = "left";
     this.k = this.W / 1080;
 
-    this.cellW = Math.max(4, Math.round(this.W / 155));
+    this.cellW = Math.max(4, Math.round(this.W / (colsTarget || 155)));
     var fontSize = Math.max(6, Math.round(this.cellW / 0.6));
     this.cellH = Math.max(5, Math.round(fontSize * LINE_HEIGHT));
     this.font = "700 " + fontSize + "px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
@@ -1442,8 +1457,9 @@
     ".bouquet::before{content:\"\";position:absolute;inset:-8% -12% 22%;pointer-events:none;z-index:0;",
     "background:radial-gradient(46% 40% at 32% 20%,rgba(255,214,140,.14),transparent 66%),",
     "radial-gradient(58% 48% at 64% 62%,rgba(206,30,86,.10),transparent 72%);filter:blur(16px);}",
-    ".bouquet-stage{position:relative;z-index:1;display:block;line-height:0;border-radius:2px;overflow:hidden;}",
-    ".bouquet-stage canvas{display:block;width:100%;height:auto;",
+    ".bouquet-stage{position:relative;z-index:1;display:block;line-height:0;border-radius:2px;overflow:hidden;",
+    "contain:paint layout style;transform:translateZ(0);}",
+    ".bouquet-stage canvas{display:block;width:100%;height:auto;transform:translateZ(0);",
     "}",
     ".hero.has-bouquet .hero-name{font-size:clamp(4.4rem,14vw,7.6rem);}",
     ".hero.has-bouquet{padding-top:clamp(2rem,5.5vh,3.4rem);padding-bottom:clamp(2.6rem,7vh,4rem);}",
@@ -1463,7 +1479,12 @@
   stage.appendChild(canvas);
   HOST.appendChild(stage);
 
-  var painter = null, running = false, visible = true, raf = 0, last = 0, clock = 0;
+  var painter = null, running = false, visible = true, raf = 0, lastDraw = 0, clock = 0;
+  /* the loop is paced: it aims for 30fps, stretches itself when a draw runs
+     long, and stands down entirely while the page is scrolling or a swipe
+     is in flight, so the rest of the page always has the main thread */
+  var FPS_MAX = 22, FPS_MIN = 14;
+  var interval = 1000 / FPS_MAX, paused = false, scrollTimer = 0;
 
   function sizeFor() {
     var parentW = HOST.parentElement ? HOST.parentElement.clientWidth : window.innerWidth;
@@ -1478,29 +1499,41 @@
 
   function build() {
     var s = sizeFor();
+    var small = window.innerWidth < 620;
+    setDetail(small);
     stage.style.width = s.w + "px";
     stage.style.height = s.h + "px";
-    var renderScale = Math.min(3, 620 / s.w);
-    painter = new Painter(canvas, s.w, s.h, renderScale);
+    /* the character grid is the render resolution: a phone gets a coarser
+       one so a frame costs a fraction of the desktop frame */
+    var renderScale = small ? Math.min(1.5, 320 / s.w) : Math.min(2.4, 600 / s.w);
+    painter = new Painter(canvas, s.w, s.h, renderScale, small ? 80 : 155);
     HOST.style.width = s.w + "px";
     clock = REDUCE ? INTRO_SECONDS + LOOP_SECONDS * 0.35 : 0;
-    last = 0;
+    lastDraw = 0;
+    interval = 1000 / FPS_MAX;
     if (REDUCE) painter.draw(clock);
   }
 
   function frame(now) {
     if (!running) return;
-    if (!last) last = now;
-    var dt = Math.min(120, now - last) / 1000;
-    last = now;
-    clock += dt;
-    painter.draw(clock);
     raf = window.requestAnimationFrame(frame);
+    if (paused || !painter) { lastDraw = 0; return; }
+    if (!lastDraw) lastDraw = now;
+    if (now - lastDraw < interval) return;      /* skip this vsync */
+    var dt = Math.min(200, now - lastDraw) / 1000;
+    lastDraw = now;
+    clock += dt;
+    var t0 = performance.now();
+    painter.draw(clock);
+    var cost = performance.now() - t0;
+    /* keep the draw inside about half the frame, or slow the loop down */
+    if (cost > interval * 0.55) interval = Math.min(1000 / FPS_MIN, interval + 3);
+    else if (cost < interval * 0.28) interval = Math.max(1000 / FPS_MAX, interval - 1.5);
   }
 
   function start() {
     if (running || REDUCE) return;
-    running = true; last = 0;
+    running = true; lastDraw = 0;
     raf = window.requestAnimationFrame(frame);
   }
   function stop() {
@@ -1511,6 +1544,15 @@
   function sync() {
     if (visible && !document.hidden) start(); else stop();
   }
+
+  /* anything that moves the page wins the frame over the bouquet */
+  function hold() {
+    paused = true;
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(function () { paused = false; lastDraw = 0; }, 160);
+  }
+  window.addEventListener("scroll", hold, { passive: true });
+  window.addEventListener("touchmove", hold, { passive: true });
 
   if ("IntersectionObserver" in window) {
     new IntersectionObserver(function (es) {
@@ -1532,5 +1574,10 @@
   build();
   sync();
 
-  window.__bouquet = { Painter: Painter, build: build, get p() { return painter; } };
+  window.__bouquet = {
+    Painter: Painter, build: build,
+    pause: function () { paused = true; },
+    resume: function () { paused = false; lastDraw = 0; },
+    get p() { return painter; }
+  };
 })();
