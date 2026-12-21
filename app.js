@@ -189,6 +189,22 @@
     if (!ctx) return;
 
     var dpr = 1, W = 0, H = 0;
+    /* The petals belong to the bouquet, so they drift in its own column
+       instead of across the whole hero. The band is measured from the
+       bouquet element and falls back to the middle of the hero. */
+    var bandL = 0, bandR = 0;
+    function measureBand() {
+      var rect = canvas.getBoundingClientRect();
+      var host = document.getElementById("bouquet");
+      var cx = rect.width / 2, half = rect.width * 0.17;
+      if (host) {
+        var hr = host.getBoundingClientRect();
+        if (hr.width) { cx = (hr.left + hr.width / 2) - rect.left; half = (hr.width / 2) * 0.95; }
+      }
+      bandL = Math.max(0, cx - half);
+      bandR = Math.min(W, cx + half);
+      if (bandR - bandL < 70) { bandL = W / 2 - 45; bandR = W / 2 + 45; }
+    }
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       var rect = canvas.getBoundingClientRect();
@@ -197,22 +213,24 @@
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      measureBand();
     }
     resize();
     window.addEventListener("resize", resize);
+    window.addEventListener("load", measureBand);
 
     var ROSE = "229, 154, 166";
     var GOLD = "230, 199, 155";
 
     function makePetal(spawnAnywhere) {
       return {
-        x: Math.random() * W,
+        x: bandL + Math.random() * (bandR - bandL),
         y: spawnAnywhere ? Math.random() * H : -30,
         r: 2.2 + Math.random() * 5.4,
         rot: Math.random() * Math.PI * 2,
         vr: (Math.random() - 0.5) * 0.014,
         vy: 0.14 + Math.random() * 0.55,
-        vx: (Math.random() - 0.5) * 0.34,
+        vx: (Math.random() - 0.5) * 0.2,
         alpha: 0.10 + Math.random() * 0.30,
         col: Math.random() < 0.62 ? ROSE : GOLD,
         wob: Math.random() * Math.PI * 2,
@@ -269,17 +287,20 @@
         p.x += p.vx + Math.sin(p.wob) * 0.35;
         p.rot += p.vr;
 
-        if (p.y > H + 40 || p.x < -60 || p.x > W + 60) {
+        if (p.y > H + 40 || p.x < bandL - 30 || p.x > bandR + 30) {
           list[i] = makePetal(false);
           continue;
         }
+        var edge = Math.min(p.x - bandL, bandR - p.x) / 34;
+        if (edge <= 0) continue;
+        if (edge > 1) edge = 1;
 
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
         ctx.beginPath();
         ctx.ellipse(0, 0, p.r, p.r * 0.55, 0, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(" + p.col + "," + p.alpha + ")";
+        ctx.fillStyle = "rgba(" + p.col + "," + (p.alpha * edge) + ")";
         ctx.fill();
         ctx.restore();
       }
@@ -297,13 +318,16 @@
           burst.splice(j, 1);
           continue;
         }
+        var bedge = Math.min(b.x - bandL, bandR - b.x) / 40;
+        if (bedge <= 0) { burst.splice(j, 1); continue; }
+        if (bedge > 1) bedge = 1;
 
         ctx.save();
         ctx.translate(b.x, b.y);
         ctx.rotate(b.rot);
         ctx.beginPath();
         ctx.ellipse(0, 0, b.r, b.r * 0.58, 0, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(" + b.col + "," + (0.75 * b.life) + ")";
+        ctx.fillStyle = "rgba(" + b.col + "," + (0.75 * b.life * bedge) + ")";
         ctx.fill();
         ctx.restore();
       }
