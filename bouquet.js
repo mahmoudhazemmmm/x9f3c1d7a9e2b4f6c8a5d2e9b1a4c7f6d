@@ -683,6 +683,12 @@
     }
     this.parts = null;
     /* per-point bend, and per-item phase */
+    this.base = F(total * 3);
+    for (i = 0; i < total; i++) {
+      this.base[i*3] = this.offset[i*3] + this.local[i*3];
+      this.base[i*3+1] = this.offset[i*3+1] + this.local[i*3+1];
+      this.base[i*3+2] = this.offset[i*3+2] + this.local[i*3+2];
+    }
     this.bend = F(total);
     for (i = 0; i < total; i++) {
       var mat = this.material[i];
@@ -735,7 +741,7 @@
 
   Bouquet.prototype.positions = function (t, phase, chosen, st, out) {
     var n = chosen.length, m = 0, i, id, it;
-    var off = this.offset, loc = this.local, op = this.opening, ben = this.bend, mat = this.material;
+    var off = this.offset, base = this.base, op = this.opening, ben = this.bend, mat = this.material;
     var pos = out.pos, ids = out.ids, fresh = out.fresh, openedOut = out.opened;
     var KX = KNOT[0], KY = KNOT[1], KZ = KNOT[2];
     for (i = 0; i < n; i++) {
@@ -753,9 +759,14 @@
       var sx = st.sway[it*3], sy = st.sway[it*3+1], sz = st.sway[it*3+2];
       var b = ben[id];
       var o3 = id * 3, p3 = m * 3;
-      var px = KX + off[o3] * riseX + loc[o3] + op[o3] * op0 + sx * b;
-      var py = KY + off[o3+1] * rise + loc[o3+1] + op[o3+1] * op0 + sy * b;
-      var pz = KZ + off[o3+2] * riseZ + loc[o3+2] + op[o3+2] * op0 + sz * b;
+      var px = KX + base[o3] + op[o3] * op0 + sx * b;
+      var py = KY + base[o3+1] + op[o3+1] * op0 + sy * b;
+      var pz = KZ + base[o3+2] + op[o3+2] * op0 + sz * b;
+      if (t < 1) {
+        px += off[o3] * (riseX - 1);
+        py += off[o3+1] * (rise - 1);
+        pz += off[o3+2] * (riseZ - 1);
+      }
       if (t < 1) {
         px += st.entry[it*3]; py += st.entry[it*3+1]; pz += st.entry[it*3+2];
       }
@@ -914,7 +925,7 @@
     this.centerY = 0.35;
     this.focal = height * CAMERA_DISTANCE / this.viewH;
     this.viewW = this.W_ * this.viewH / height;
-    this.bouquet = new Bouquet(0.97 * cellW / this.focal * CAMERA_DISTANCE);
+    this.bouquet = new Bouquet(1.08 * cellW / this.focal * CAMERA_DISTANCE);
     this.petals = new Petals();
     this.fixed = this.bouquet.count;
     this.total = this.cols * this.rows;
@@ -1055,8 +1066,7 @@
         var rx = nx*turn[0] + ny*turn[3] + nz*turn[6];
         var ry = nx*turn[1] + ny*turn[4] + nz*turn[7];
         var rz = nx*turn[2] + ny*turn[5] + nz*turn[8];
-        var nl = Math.sqrt(rx*rx + ry*ry + rz*rz) || 1;
-        nx = rx/nl; ny = ry/nl; nz = rz/nl;
+        nx = rx; ny = ry; nz = rz;
         material = bm[bid];
         fresh = fr[p];
         r = bc[o3]; g = bc[o3+1]; b = bc[o3+2];
@@ -1067,8 +1077,7 @@
         var r2 = nx*turn[0] + ny*turn[3] + nz*turn[6];
         var r3 = nx*turn[1] + ny*turn[4] + nz*turn[7];
         var r4 = nx*turn[2] + ny*turn[5] + nz*turn[8];
-        var nl2 = Math.sqrt(r2*r2 + r3*r3 + r4*r4) || 1;
-        nx = r2/nl2; ny = r3/nl2; nz = r4/nl2;
+        nx = r2; ny = r3; nz = r4;
         material = PETAL_M;
         fresh = 0.14 * (1 - smoothstep(0.6, 1.0, t));
         r = pcol[pid2*3]; g = pcol[pid2*3+1]; b = pcol[pid2*3+2];
