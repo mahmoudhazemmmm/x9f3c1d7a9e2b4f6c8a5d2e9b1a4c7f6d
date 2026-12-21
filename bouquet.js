@@ -15,7 +15,7 @@
   var DPR = Math.min(window.devicePixelRatio || 1, 2);
 
   /* ---------- constants (from the original) ---------- */
-  var INTRO_SECONDS = 4.0, LOOP_SECONDS = 11.0, FPS = 30;
+  var INTRO_SECONDS = 7.0, LOOP_SECONDS = 17.0, FPS = 60;
   var BACKGROUND = [5, 5, 5];
   var PAPER_TIMES = [0.00, 0.42], TULIP_TIMES = [0.14, 0.88], SPRAY_TIMES = [0.26, 0.92],
       RIBBON_TIMES = [0.62, 0.97], BLOOM_TIMES = [0.52, 1.00];
@@ -66,6 +66,12 @@
 
   /* ---------- math ---------- */
   function clamp(x, a, b) { return x < a ? a : (x > b ? b : x); }
+  /* a small sine table: the shading pass asks for a sine per point per frame,
+     and that single call was most of the frame cost at 60fps */
+  var SIN_N = 2048, SIN_SCALE = SIN_N / TAU;
+  var SIN_TAB = new Float32Array(SIN_N);
+  for (var _si = 0; _si < SIN_N; _si++) SIN_TAB[_si] = Math.sin(_si / SIN_N * TAU);
+  function fastSin(x) { var k = (x * SIN_SCALE) % SIN_N; if (k < 0) k += SIN_N; return SIN_TAB[k | 0]; }
   function smoothstep(lo, hi, x) { var t = clamp((x - lo) / (hi - lo), 0, 1); return t * t * (3 - 2 * t); }
   function domeHeight(x, z) { return 1.55 - 0.24 * x * x - 0.62 * z; }
 
@@ -1025,6 +1031,7 @@
     for (i = 0; i < total; i++) mat[i] = -1;
     var bn = B.nrm, bno = B.nrmOpen, bc = B.color, bm = B.material, fr = this.bo.fresh, op = this.bo.opened;
     var pn = this.po.nrm, pid = this.po.ids, pcol = P.colors;
+    var sunSweep = SUN_DRIFT * Math.sin(phase);
     for (var f = 0; f < fc; f++) {
       var p = front[f];
       var nx, ny, nz, r, g, b, material, fresh;
@@ -1073,15 +1080,16 @@
       var mirror = Math.max((nx*hx2 + ny*hy2 + nz*hz2) / hl, 0);
       var shine = SHINE[material];
       var ambient = AMBIENT[material];
-      var across = wx3 * 0.80 + wy3 * 0.60 - wz3 * 0.25 + SUN_DRIFT * Math.sin(phase);
-      var sun = smoothstep(-0.35, 0.35, Math.sin(across * 1.55 + 0.9) + 0.45);
+      var across = wx3 * 0.80 + wy3 * 0.60 - wz3 * 0.25 + sunSweep;
+      var sun = smoothstep(-0.35, 0.35, fastSin(across * 1.55 + 0.9) + 0.45);
       var through = Math.max(-ndl, 0) * ((material === TULIP_M || material === PETAL_M || material === LEAF_M) ? 1 : 0);
       var lightv = (ambient + (1.12 - ambient) * diffuse + TRANSLUCENCY * through) * (1 - SUN_SHADOW * (1 - sun));
       var sr = SHADE_COLOR[0] + (SUN_COLOR[0] - SHADE_COLOR[0]) * sun;
       var sg = SHADE_COLOR[1] + (SUN_COLOR[1] - SHADE_COLOR[1]) * sun;
       var sb = SHADE_COLOR[2] + (SUN_COLOR[2] - SHADE_COLOR[2]) * sun;
       var lr = lightv * sr / 255, lg = lightv * sg / 255, lb = lightv * sb / 255;
-      var sh = 255 * shine * sun * Math.pow(mirror, 20);
+      var m2 = mirror * mirror, m4 = m2 * m2;
+      var sh = 255 * shine * sun * (m4 * m4 * m4 * m4 * m4);
       var oo = p * 3;
       this.shadeBuf[oo]   = r * lr + sh + GLOW_COLOR[0] * fresh;
       this.shadeBuf[oo+1] = g * lg + sh + GLOW_COLOR[1] * fresh;
@@ -1221,6 +1229,10 @@
       this.dust.push({ x: rng.random(), y: rng.random(), off: rng.random(), glow: rng.random(), speed: 1 + rng.integers(2) });
     }
     this.charBuf = new Uint8Array(this.scene.total);
+    /* per-cell light memory: smoothed luminance and the brightness step it
+       currently sits on, so a cell only changes glyph when it really moves */
+    this.lightBuf = new Float32Array(this.scene.total);
+    this.levelBuf = new Int8Array(this.scene.total);
   }
 
   Painter.prototype._buildAtlas = function (fontSize) {
@@ -1303,13 +1315,22 @@
     var total = this.scene.total, cols = this.scene.cols, rows = this.scene.rows;
     var mat = this.scene.material, chars = this.charBuf, i;
 
-    /* character per cell */
+    /* character per cell: smoothed luminance, then a hysteretic step, so a
+       cell that is barely changing keeps the glyph it already had */
+    var lights = this.lightBuf, levels = this.levelBuf;
     for (i = 0; i < total; i++) {
       var r = color[i*3], g = color[i*3+1], b = color[i*3+2];
-      var light = r * 0.30 + g * 0.59 + b * 0.11;
-      if (light < 6) { chars[i] = this.blank; continue; }
+      var raw = r * 0.30 + g * 0.59 + b * 0.11;
+      var light = lights[i] ? lights[i] * 0.62 + raw * 0.38 : raw;
+      lights[i] = light;
+      if (light < 6) { chars[i] = this.blank; levels[i] = 0; continue; }
+      var lv = levels[i];
+      if (lv === 2) { if (light < 110) lv = 1; }
+      else if (lv === 1) { if (light > 126) lv = 2; else if (light < 44) lv = 0; }
+      else { if (light > 60) lv = 1; }
+      levels[i] = lv;
       var m = mat[i] < 0 ? 0 : mat[i];
-      var token = m * 3 + (light > 52 ? 1 : 0) + (light > 118 ? 1 : 0);
+      var token = m * 3 + lv;
       var row = (i / cols) | 0, col = i % cols;
       var arr = this.tokenChars[token], len = this.tokenLens[token];
       chars[i] = arr[(col + 5 * row) % len];
@@ -1405,9 +1426,6 @@
     ".bouquet-stage{position:relative;z-index:1;display:block;line-height:0;border-radius:2px;overflow:hidden;}",
     ".bouquet-stage canvas{display:block;width:100%;height:auto;",
     "}",
-    ".bouquet-credit{margin:.5rem 0 0;font:400 9.5px/1 ui-monospace,Menlo,monospace;text-align:center;",
-    "color:#7a736b;letter-spacing:.04em;direction:ltr;text-align:center;}",
-    ".bouquet-credit b{color:#9a9288;font-weight:400;}",
     ".hero.has-bouquet .hero-name{font-size:clamp(4.4rem,14vw,7.6rem);}",
     ".hero.has-bouquet{padding-top:clamp(2rem,5.5vh,3.4rem);padding-bottom:clamp(2.6rem,7vh,4rem);}",
     ".hero.has-bouquet .hero-line{margin-top:clamp(.8rem,2.2vh,1.3rem);}",
@@ -1426,19 +1444,15 @@
   stage.appendChild(canvas);
   HOST.appendChild(stage);
 
-  var credit = document.createElement("div");
-  credit.className = "bouquet-credit";
-  credit.textContent = "diamondart.dev";
-  HOST.appendChild(credit);
   var painter = null, running = false, visible = true, raf = 0, last = 0, clock = 0;
 
   function sizeFor() {
     var parentW = HOST.parentElement ? HOST.parentElement.clientWidth : window.innerWidth;
     var vw = window.innerWidth, vh = window.innerHeight;
     var small = vw < 620;
-    var w = small ? Math.min(vw * 0.47, 196) : Math.min(parentW * 0.55, 300);
+    var w = small ? Math.min(vw * 0.55, 216) : Math.min(parentW * 0.68, 312);
     var h = Math.round(w / 0.90);
-    var maxH = small ? vh * 0.26 : vh * 0.40;
+    var maxH = small ? vh * 0.32 : vh * 0.44;
     if (h > maxH) { h = Math.round(maxH); w = Math.round(h * 0.90); }
     return { w: Math.round(w), h: Math.round(h) };
   }
