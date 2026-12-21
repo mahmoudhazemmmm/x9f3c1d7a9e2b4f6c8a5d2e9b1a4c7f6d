@@ -1179,7 +1179,7 @@
     /* depth, clamped */
     var depth = tmp;
     for (i = 0; i < total; i++) depth[i] = Math.min(filled[i], CAMERA_DISTANCE + 3);
-    var radius = Math.max(2, Math.round(0.16 / this.viewW * cols));
+    var radius = Math.max(2, Math.round((COARSE ? 0.11 : 0.16) / this.viewW * cols));
     var around = this._blur(this._blur(depth, rows, cols, radius, 1), rows, cols,
                             Math.max(1, Math.round(radius * this.cellW / this.cellH)), 0);
     var closest = this._closest(filled, rows, cols);
