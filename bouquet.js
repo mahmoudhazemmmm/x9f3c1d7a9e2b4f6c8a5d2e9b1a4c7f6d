@@ -970,6 +970,7 @@
   Scene.prototype.render = function (phase, t) {
     var B = this.bouquet, P = this.petals, cols = this.cols, rows = this.rows, total = this.total;
     var cellW = this.cellW, cellH = this.cellH, focal = this.focal, cx = this.cx, cy = this.cy;
+    var invW = 1 / cellW, invH = 1 / cellH;
     var i, o;
 
     B.state(t, phase, this.st);
@@ -992,7 +993,8 @@
       var depth = CAMERA_DISTANCE - wz;
       var scale = focal / depth;
       var sx = cx + scale * wx, sy = cy - scale * (wy - CENTER_HEIGHT);
-      var col = Math.floor(sx / cellW), row = Math.floor(sy / cellH);
+      var cf = sx * invW, rf = sy * invH;
+      var col = cf < 0 ? -1 : (cf | 0), row = rf < 0 ? -1 : (rf | 0);
       if (col < 0 || col >= cols || row < 0 || row >= rows) { cl[i] = -1; continue; }
       var c = row * cols + col;
       cl[i] = c; dp[i] = depth;
@@ -1009,7 +1011,8 @@
       var d2 = CAMERA_DISTANCE - wz2;
       var sc2 = focal / d2;
       var sx2 = cx + sc2 * wx2, sy2 = cy - sc2 * (wy2 - CENTER_HEIGHT);
-      var col2 = Math.floor(sx2 / cellW), row2 = Math.floor(sy2 / cellH);
+      var cf2 = sx2 * invW, rf2 = sy2 * invH;
+      var col2 = cf2 < 0 ? -1 : (cf2 | 0), row2 = rf2 < 0 ? -1 : (rf2 | 0);
       if (col2 < 0 || col2 >= cols || row2 < 0 || row2 >= rows) { cl[k] = -1; continue; }
       var c2 = row2 * cols + col2;
       cl[k] = c2; dp[k] = d2;
@@ -1042,7 +1045,6 @@
     for (var f = 0; f < fc; f++) {
       var p = front[f];
       var cidx0 = cl[p];
-      if ((p & 1) && cnt[cidx0] > 0) continue;
       var nx, ny, nz, r, g, b, material, fresh;
       if (p < solid) {
         var o3 = p * 3, bid = this.bo.ids[p], opv = op[p];
