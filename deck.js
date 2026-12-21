@@ -20,7 +20,7 @@
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   var CAPTION_CSS = [
-    ".deck-caption{margin:.55rem 0 0;text-align:center;font-family:var(--font-ui);font-weight:400;",
+    ".deck-caption{position:relative;z-index:5;margin:.55rem 0 0;text-align:center;font-family:var(--font-ui);font-weight:400;",
     "font-size:.72rem;line-height:1.5;letter-spacing:.09em;color:var(--gold-deep);opacity:.74;",
     "min-height:1.5em;transition:opacity .26s ease,transform .26s ease;}",
     ".deck-caption.is-out{opacity:0;transform:translateY(2px);}",
@@ -96,6 +96,14 @@
 
       card.appendChild(bg);
       card.appendChild(img);
+      /* depth is shown with a plain black veil instead of a brightness()
+         filter: a filter change re-rasterises the whole card (photo plus its
+         blurred backing) on the main thread, which is what made a swipe stall
+         on a phone. Opacity on a layer is free. */
+      var shade = document.createElement("div");
+      shade.className = "deck-shade";
+      shade.setAttribute("aria-hidden", "true");
+      card.appendChild(shade);
       deck.appendChild(card);
       return card;
     });
@@ -190,6 +198,16 @@
       void card.offsetWidth; // let the reset land before animating again
       card.classList.remove("no-anim");
       flying = false;
+      freeBouquet();
+    }
+
+    /* the bouquet is a second animating canvas on the same thread: it stands
+       down while a swipe is in flight so the card owns the frame */
+    function holdBouquet() {
+      if (window.__bouquet && window.__bouquet.pause) window.__bouquet.pause();
+    }
+    function freeBouquet() {
+      if (window.__bouquet && window.__bouquet.resume) window.__bouquet.resume();
     }
 
     function fly(card, distance, rotation) {
@@ -220,6 +238,7 @@
     function flip(direction) {
       var card = front();
       var width = deck.clientWidth || 320;
+      holdBouquet();
       fly(card, direction * Math.max(width * 1.15, 180), direction * 12);
     }
 
@@ -289,9 +308,11 @@
 
       if (!commit) {
         clearInline(card);
+        freeBouquet();
         return;
       }
       var direction = dx < 0 ? -1 : 1;
+      holdBouquet();
       fly(card, direction * Math.max(width * 1.15, Math.abs(dx) + 90), direction * 12);
     }
 
