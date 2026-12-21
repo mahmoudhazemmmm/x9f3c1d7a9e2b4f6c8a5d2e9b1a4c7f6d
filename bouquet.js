@@ -904,7 +904,7 @@
     this.cx = width / 2; this.cy = height / 2;
     /* the frame shows ~8 world units top to bottom: the whole bouquet,
        framed like the reference clip on a taller-than-wide canvas */
-    this.viewH = 11.2;
+    this.viewH = 10.4;
     this.centerY = 0.35;
     this.focal = height * CAMERA_DISTANCE / this.viewH;
     this.viewW = this.W_ * this.viewH / height;
@@ -1197,7 +1197,7 @@
     this.ctx.textAlign = "left";
     this.k = this.W / 1080;
 
-    this.cellW = Math.max(4, Math.round(this.W / 165));
+    this.cellW = Math.max(4, Math.round(this.W / 155));
     var fontSize = Math.max(6, Math.round(this.cellW / 0.6));
     this.cellH = Math.max(5, Math.round(fontSize * LINE_HEIGHT));
     this.font = "700 " + fontSize + "px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
@@ -1215,7 +1215,6 @@
     this.glyphImg = this.gctx.createImageData(this.gw, this.gh);
 
     this._buildAtlas(fontSize);
-    this._buildRays();
     this.dust = [];
     var rng = makeRng(11);
     for (var i = 0; i < DUST_COUNT; i++) {
@@ -1305,7 +1304,6 @@
     var mat = this.scene.material, chars = this.charBuf, i;
 
     /* character per cell */
-    var letters = 0;
     for (i = 0; i < total; i++) {
       var r = color[i*3], g = color[i*3+1], b = color[i*3+2];
       var light = r * 0.30 + g * 0.59 + b * 0.11;
@@ -1315,7 +1313,6 @@
       var row = (i / cols) | 0, col = i % cols;
       var arr = this.tokenChars[token], len = this.tokenLens[token];
       chars[i] = arr[(col + 5 * row) % len];
-      if (chars[i] !== this.blank) letters++;
     }
 
     var T2 = performance.now();
@@ -1335,11 +1332,10 @@
         var dst = ((oy + y) * gw + ox) * 4;
         var src = y * cw;
         for (var x = 0; x < cw; x++) {
-          var v = mask[src + x] / 255;
-          data[dst]     = cr * v;
-          data[dst + 1] = cg * v;
-          data[dst + 2] = cb * v;
-          data[dst + 3] = 255;
+          data[dst]     = cr;
+          data[dst + 1] = cg;
+          data[dst + 2] = cb;
+          data[dst + 3] = mask[src + x];
           dst += 4;
         }
       }
@@ -1347,16 +1343,12 @@
     this.gctx.putImageData(img, 0, 0);
     var T3 = performance.now();
 
-    /* light rays behind everything */
-    this._drawRays(phase, tt);
-
     var ctx = this.ctx;
-    ctx.globalCompositeOperation = "lighten";
-    ctx.drawImage(this.glyphCanvas, 0, 0);
+    ctx.clearRect(0, 0, this.W, this.H);
     ctx.globalCompositeOperation = "source-over";
+    ctx.drawImage(this.glyphCanvas, 0, 0);
     var T4 = performance.now();
     this._drawDust(phase, tt, mat);
-    this._drawHud(this.scene.bloom, letters);
     this.prof = [T1-T0, T2-T1, T3-T2, performance.now()-T4];
   };
 
@@ -1402,24 +1394,6 @@
     }
   };
 
-  Painter.prototype._drawHud = function (bloom, letters) {
-    var ctx = this.ctx;
-    ctx.direction = "ltr"; ctx.textAlign = "left";
-    var fs = Math.max(9, Math.round(25 * this.k * 0.55));
-    var margin = Math.round(56 * this.k * 0.6);
-    ctx.font = "400 " + fs + "px ui-monospace, Menlo, Consolas, monospace";
-    ctx.textBaseline = "alphabetic";
-    var line = Math.round(fs * 1.35);
-    var lines = [[USERNAME, HUD_COLOR],
-                 ["tulips " + TULIPS.length + "   bloom " + Math.round(bloom * 100) + "%", HUD_DIM],
-                 ["letters " + letters.toLocaleString("en-US"), HUD_DIM]];
-    var top = this.H - margin - line * lines.length;
-    for (var i = 0; i < lines.length; i++) {
-      ctx.fillStyle = "rgb(" + lines[i][1][0] + "," + lines[i][1][1] + "," + lines[i][1][2] + ")";
-      ctx.fillText(lines[i][0], margin, top + i * line + fs);
-    }
-  };
-
   /* ============================================================
      Wire it to the page
      ============================================================ */
@@ -1429,42 +1403,22 @@
     "background:radial-gradient(46% 40% at 32% 20%,rgba(255,214,140,.14),transparent 66%),",
     "radial-gradient(58% 48% at 64% 62%,rgba(206,30,86,.10),transparent 72%);filter:blur(16px);}",
     ".bouquet-stage{position:relative;z-index:1;display:block;line-height:0;border-radius:2px;overflow:hidden;}",
-    ".bouquet-stage canvas{display:block;width:100%;height:auto;}",
-    ".bouquet-code{position:relative;z-index:1;margin:0;padding:.55rem .1rem 0;display:flex;gap:.55rem;",
-    "font:400 10.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;text-align:left;",
-    "direction:ltr;color:#8d8880;overflow:hidden;}",
-    ".bouquet-nums{margin:0;padding:0;list-style:none;color:#4a453f;text-align:right;user-select:none;flex:0 0 auto;}",
-    ".bouquet-src{margin:0;padding:0;list-style:none;white-space:pre;overflow:hidden;text-overflow:clip;}",
-    ".bouquet-src .k{color:#c08fa8}.bouquet-src .n{color:#7fa8c8}.bouquet-src .s{color:#93b98a}",
-    ".bouquet-src .c{color:#5f5a54}.bouquet-src .f{color:#b6a98f}",
-    ".bouquet-credit{margin:.35rem 0 0;font:400 9.5px/1 ui-monospace,Menlo,monospace;",
-    "color:#6d6862;letter-spacing:.02em;direction:ltr;text-align:left;}",
+    ".bouquet-stage canvas{display:block;width:100%;height:auto;",
+    "}",
+    ".bouquet-credit{margin:.5rem 0 0;font:400 9.5px/1 ui-monospace,Menlo,monospace;text-align:center;",
+    "color:#7a736b;letter-spacing:.04em;direction:ltr;text-align:center;}",
     ".bouquet-credit b{color:#9a9288;font-weight:400;}",
     ".hero.has-bouquet .hero-name{font-size:clamp(4.4rem,14vw,7.6rem);}",
     ".hero.has-bouquet{padding-top:clamp(2rem,5.5vh,3.4rem);padding-bottom:clamp(2.6rem,7vh,4rem);}",
     ".hero.has-bouquet .hero-line{margin-top:clamp(.8rem,2.2vh,1.3rem);}",
     ".hero.has-bouquet .hero-rule{margin-top:clamp(.9rem,2.6vh,1.5rem);}",
     "@media (max-width:619px){.hero.has-bouquet .hero-name{font-size:clamp(3.4rem,17vw,5rem);}",
-    ".hero.has-bouquet .hero-real{margin-top:.1rem;}.bouquet-code{font-size:9px;}}"
+    ".hero.has-bouquet .hero-real{margin-top:.1rem;}}"
   ].join("");
   var st = document.createElement("style");
   st.id = "bouquet-style";
   st.appendChild(document.createTextNode(CSS));
   document.head.appendChild(st);
-
-  /* a real excerpt of this file, shown under the render */
-  var SRC = [
-    ["", "var r = polyFit4(knots, profile, s);"],
-    ["", "r = r * (outer ? 1.07 : 0.90);"],
-    ["", "r += 0.060 * u - 0.07 * u * u;"],
-    ["", "var flame = smoothstep(b + .2, b - .22,"],
-    ["", "                     Math.abs(u));"],
-    ["", "color = mix(PETAL_PALE, PETAL_PINK,"],
-    ["", "             flame * 0.55);"],
-    ["", "var vein = Math.pow(0.5 + 0.5 *"],
-    ["", "        Math.cos(u * 14), 3);"]
-  ];
-  var SRC_START = 0;
 
   var stage = document.createElement("div");
   stage.className = "bouquet-stage";
@@ -1474,37 +1428,17 @@
 
   var credit = document.createElement("div");
   credit.className = "bouquet-credit";
-  credit.innerHTML = "<b>diamondart.dev</b> · ported to js";
-  var panel = document.createElement("div");
-  panel.className = "bouquet-code";
-  var nums = document.createElement("ol"), srcList = document.createElement("ol");
-  nums.className = "bouquet-nums"; srcList.className = "bouquet-src";
-  for (var li = 0; li < SRC.length; li++) {
-    var nEl = document.createElement("li");
-    nEl.textContent = String(SRC_START + li + 1);
-    nums.appendChild(nEl);
-    var sEl = document.createElement("li");
-    var text = SRC[li][1];
-    sEl.innerHTML = text
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
-      .replace(/\b(var|function|return|for|if|else|new|Math)\b/g, '<span class="k">$1</span>')
-      .replace(/\b(0x[0-9a-f]+|\d+(?:\.\d+)?)\b/g, '<span class="n">$1</span>');
-    srcList.appendChild(sEl);
-  }
-  panel.appendChild(nums);
-  panel.appendChild(srcList);
-  HOST.appendChild(panel);
+  credit.textContent = "diamondart.dev";
   HOST.appendChild(credit);
-
   var painter = null, running = false, visible = true, raf = 0, last = 0, clock = 0;
 
   function sizeFor() {
     var parentW = HOST.parentElement ? HOST.parentElement.clientWidth : window.innerWidth;
     var vw = window.innerWidth, vh = window.innerHeight;
     var small = vw < 620;
-    var w = small ? Math.min(vw * 0.74, 300) : Math.min(parentW * 0.82, 470);
+    var w = small ? Math.min(vw * 0.47, 196) : Math.min(parentW * 0.55, 300);
     var h = Math.round(w / 0.90);
-    var maxH = small ? vh * 0.34 : vh * 0.52;
+    var maxH = small ? vh * 0.26 : vh * 0.40;
     if (h > maxH) { h = Math.round(maxH); w = Math.round(h * 0.90); }
     return { w: Math.round(w), h: Math.round(h) };
   }
@@ -1513,7 +1447,7 @@
     var s = sizeFor();
     stage.style.width = s.w + "px";
     stage.style.height = s.h + "px";
-    var renderScale = Math.min(2, 920 / s.w);
+    var renderScale = Math.min(3, 620 / s.w);
     painter = new Painter(canvas, s.w, s.h, renderScale);
     HOST.style.width = s.w + "px";
     clock = REDUCE ? INTRO_SECONDS + LOOP_SECONDS * 0.35 : 0;
