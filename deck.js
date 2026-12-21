@@ -19,6 +19,19 @@
   var reduceMotion =
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  var CAPTION_CSS = [
+    ".deck-caption{margin:.55rem 0 0;text-align:center;font-family:var(--font-ui);font-weight:400;",
+    "font-size:.72rem;line-height:1.5;letter-spacing:.09em;color:var(--gold-deep);opacity:.74;",
+    "min-height:1.5em;transition:opacity .26s ease,transform .26s ease;}",
+    ".deck-caption.is-out{opacity:0;transform:translateY(2px);}",
+    ".deck-caption[hidden]{display:none;}",
+    "@media (prefers-reduced-motion:reduce){.deck-caption{transition:none;}}"
+  ].join("");
+  var captionStyle = document.createElement("style");
+  captionStyle.id = "deck-caption-style";
+  captionStyle.appendChild(document.createTextNode(CAPTION_CSS));
+  document.head.appendChild(captionStyle);
+
   var SWIPE_RATIO = 0.2; // share of the card width that commits a swipe
   var VELOCITY_COMMIT = 0.45; // px per ms
   var FLY_MS = 430;
@@ -87,6 +100,10 @@
       return card;
     });
 
+    var caption = document.createElement("p");
+    caption.className = "deck-caption";
+    caption.setAttribute("aria-live", "polite");
+
     var meta = document.createElement("div");
     meta.className = "deck-meta";
     var counter = document.createElement("span");
@@ -100,6 +117,41 @@
     gallery.style.display = "none";
     gallery.parentNode.insertBefore(deck, gallery.nextSibling);
     deck.parentNode.insertBefore(meta, deck.nextSibling);
+    deck.parentNode.insertBefore(caption, meta.nextSibling);
+
+    /* the front card's date, faded in place, correct before the first paint */
+    var captionText = photos[0] && photos[0].caption ? photos[0].caption : "";
+    if (captionText) {
+      caption.textContent = captionText;
+    } else {
+      caption.hidden = true;
+    }
+    var captionTimer = 0;
+
+    function showCaption(text) {
+      text = text || "";
+      if (text === captionText) return;
+      captionText = text;
+      clearTimeout(captionTimer);
+      var apply = function () {
+        if (!text) {
+          caption.textContent = "";
+          caption.hidden = true;
+          return;
+        }
+        caption.hidden = false;
+        caption.textContent = text;
+      };
+      if (reduceMotion) {
+        apply();
+        return;
+      }
+      caption.classList.add("is-out");
+      captionTimer = setTimeout(function () {
+        apply();
+        caption.classList.remove("is-out");
+      }, 150);
+    }
 
     paint();
 
@@ -121,6 +173,7 @@
         card.classList.toggle("is-front", depth === 0);
       });
       counter.textContent = current + 1 + " / " + count;
+      showCaption(photos[current] && photos[current].caption);
     }
 
     function clearInline(card) {
