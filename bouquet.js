@@ -30,6 +30,10 @@
      the same from where it is seen; a desktop keeps the full grid. */
   var LEAF_FULL = LEAF_COUNT, SPRAY_FULL = SPRAY_COUNT, BLOSSOM_FULL = BLOSSOMS_PER_SPRAY;
   var COARSE = false;
+  /* sheet density: how many 3D points each petal, leaf and blossom is made of.
+     The character grid decides how fine the picture looks; this decides how
+     much geometry is behind it, and it is the expensive half on a phone. */
+  var SHEET = 1;
 
   var TURN_ANGLE = 23.0, SWAY = 0.05, BREATH = 0.22;
   var CAMERA_TILT = 20.0, CAMERA_DISTANCE = 17.0, VIEW_WIDTH = 5.7, CENTER_HEIGHT = -0.55;
@@ -39,12 +43,13 @@
   var DUST_FULL = DUST_COUNT, PETAL_FULL = PETAL_COUNT, FALLING_FULL = FALLING_PETALS;
   function setDetail(coarse) {
     COARSE = coarse;
-    LEAF_COUNT = coarse ? 10 : LEAF_FULL;
-    SPRAY_COUNT = coarse ? 16 : SPRAY_FULL;
-    BLOSSOMS_PER_SPRAY = coarse ? 5 : BLOSSOM_FULL;
-    DUST_COUNT = coarse ? 28 : DUST_FULL;
-    PETAL_COUNT = coarse ? 90 : PETAL_FULL;
-    FALLING_PETALS = coarse ? 12 : FALLING_FULL;
+    SHEET = coarse ? 0.66 : 1;
+    LEAF_COUNT = coarse ? 16 : LEAF_FULL;
+    SPRAY_COUNT = coarse ? 28 : SPRAY_FULL;
+    BLOSSOMS_PER_SPRAY = coarse ? 8 : BLOSSOM_FULL;
+    DUST_COUNT = coarse ? 45 : DUST_FULL;
+    PETAL_COUNT = coarse ? 140 : PETAL_FULL;
+    FALLING_PETALS = coarse ? 18 : FALLING_FULL;
   }
   var VORTEX_TURNS = 1.6, VORTEX_ARMS = 3, VORTEX_FLIGHT = 0.52;
 
@@ -477,8 +482,8 @@
     var closed = [0.04, 0.25, 0.35, 0.27, 0.08];
     var open = [0.04 + loose*(0.04-0.04), 0.25 + loose*(0.29-0.25), 0.35 + loose*(0.43-0.35),
                 0.27 + loose*(0.41-0.27), 0.08 + loose*(0.35-0.08)];
-    var S = Math.max(3, Math.floor(1.25 * TULIP_HEIGHT / sp));
-    var U = Math.max(3, Math.floor(1.15 / sp));
+    var S = Math.max(3, Math.floor(SHEET * 1.25 * TULIP_HEIGHT / sp));
+    var U = Math.max(3, Math.floor(SHEET * 1.15 / sp));
     var sArr = new Float32Array(S), uArr = new Float32Array(U), outline = new Float32Array(S);
     for (i = 0; i < S; i++) {
       sArr[i] = i / (S - 1);
@@ -603,7 +608,7 @@
     var path = resample(bezier([[0,0,0],[end[0]*0.2, end[1]*0.35, end[2]*0.2],
                                 [end[0]*0.6, end[1]*0.75, end[2]*0.6], end], 60),
                         Math.max(3, Math.floor(5.0 / sp)));
-    var N = path.length / 3, V = Math.max(3, Math.floor(0.55 / sp));
+    var N = path.length / 3, V = Math.max(3, Math.floor(SHEET * 0.55 / sp));
     var out = norm3([x, 0, z]);
     var jit = rng.uniform(-0.5, 0.5);
     var side = norm3([out[2] + jit * out[0], jit * out[1], -out[0] + jit * out[2]]); /* cross([0,1,0], out) + j*out */
@@ -636,7 +641,7 @@
     this._item(BLOSSOM_M, k / SPRAY_COUNT, [end[0] - KNOT[0], end[1] - KNOT[1], end[2] - KNOT[2]]);
     var path = this._stem(end, 0.014, TWIG_COLOR, STEM_M);
     var base = BLOSSOM_COLORS[rng.integers(BLOSSOM_COLORS.length)];
-    var NB = Math.max(COARSE ? 14 : 30, Math.floor(0.10 / (sp * sp)));
+    var NB = Math.max(COARSE ? 11 : 30, Math.floor(SHEET * 0.10 / (sp * sp)));
     var ball = new Float32Array(NB * 3);
     for (i = 0; i < NB; i++) { var nv = norm3(rng.normal3()); ball[i*3] = nv[0]; ball[i*3+1] = nv[1]; ball[i*3+2] = nv[2]; }
     var PN = path.length / 3;
@@ -1483,7 +1488,7 @@
   /* the loop is paced: it aims for 30fps, stretches itself when a draw runs
      long, and stands down entirely while the page is scrolling or a swipe
      is in flight, so the rest of the page always has the main thread */
-  var FPS_MAX = 22, FPS_MIN = 14;
+  var FPS_MAX = 12, FPS_MIN = 8;
   var interval = 1000 / FPS_MAX, paused = false, scrollTimer = 0;
 
   function sizeFor() {
@@ -1505,11 +1510,13 @@
     stage.style.height = s.h + "px";
     /* the character grid is the render resolution: a phone gets a coarser
        one so a frame costs a fraction of the desktop frame */
-    var renderScale = small ? Math.min(1.5, 320 / s.w) : Math.min(2.4, 600 / s.w);
-    painter = new Painter(canvas, s.w, s.h, renderScale, small ? 80 : 155);
+    var renderScale = small ? Math.min(2.1, 440 / s.w) : Math.min(2.4, 600 / s.w);
+    painter = new Painter(canvas, s.w, s.h, renderScale, small ? 110 : 155);
     HOST.style.width = s.w + "px";
     clock = REDUCE ? INTRO_SECONDS + LOOP_SECONDS * 0.35 : 0;
     lastDraw = 0;
+    FPS_MAX = small ? 12 : 30;
+    FPS_MIN = small ? 8 : 20;
     interval = 1000 / FPS_MAX;
     if (REDUCE) painter.draw(clock);
   }
