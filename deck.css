@@ -27,10 +27,24 @@
   background: var(--ink-3);
   box-shadow: 0 26px 60px -34px rgba(0, 0, 0, 0.92);
   transform-origin: 50% 92%;
-  will-change: transform, opacity;
-  transition: transform 0.5s var(--ease), opacity 0.4s var(--ease),
-    filter 0.45s var(--ease);
+  transition: transform 0.5s var(--ease), opacity 0.4s var(--ease);
   backface-visibility: hidden;
+}
+
+/* the veil that shows a card's depth. A brightness() filter here would make
+   the browser re-rasterise the whole card (photo plus its blurred backing) on
+   every depth change, which is what stalled a swipe on a phone. */
+.deck-shade {
+  position: absolute;
+  inset: 0;
+  background: #080608;
+  opacity: 0;
+  transition: opacity 0.45s var(--ease);
+  pointer-events: none;
+}
+
+.deck-card.is-front {
+  will-change: transform;
 }
 
 .deck-card img {
@@ -71,23 +85,32 @@
 .deck-card[data-depth="1"] {
   z-index: 3;
   transform: translateY(17px) scale(0.955);
-  filter: brightness(0.7) saturate(0.92);
   border-color: rgba(230, 199, 155, 0.22);
+}
+
+.deck-card[data-depth="1"] .deck-shade {
+  opacity: 0.3;
 }
 
 .deck-card[data-depth="2"] {
   z-index: 2;
   transform: translateY(33px) scale(0.912);
-  filter: brightness(0.46) saturate(0.84);
   border-color: rgba(230, 199, 155, 0.16);
+}
+
+.deck-card[data-depth="2"] .deck-shade {
+  opacity: 0.54;
 }
 
 .deck-card[data-depth="off"] {
   z-index: 1;
   transform: translateY(34px) scale(0.86);
   opacity: 0;
-  filter: brightness(0.3);
   pointer-events: none;
+}
+
+.deck-card[data-depth="off"] .deck-shade {
+  opacity: 0.7;
 }
 
 .deck-card.is-front {
@@ -105,11 +128,15 @@
 /* --- quiet indicator -------------------------------------------- */
 
 .deck-meta {
+  position: relative;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.65rem;
-  margin-top: 1.35rem;
+  /* the stacked cards hang below the deck's own box, so the counter needs
+     both the room and the stacking order to stay in front of them */
+  margin-top: 3.15rem;
   font-family: var(--font-ui);
   font-weight: 500;
   font-size: 0.76rem;
