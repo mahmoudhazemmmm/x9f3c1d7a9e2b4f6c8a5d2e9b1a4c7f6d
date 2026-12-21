@@ -1018,22 +1018,31 @@
 
     /* keep only the front-most points in each cell */
     var front = this.front, fc = 0;
+    var mat0 = this.material, bm0 = B.material, bn0 = this.bo.ids;
+    for (i = 0; i < total; i++) mat0[i] = -1;
     for (i = 0; i < solid + looseCount; i++) {
       var ci = cl[i];
       if (ci < 0) continue;
-      if (dp[i] <= near[ci] + 0.045) front[fc++] = i;
+      if (dp[i] <= near[ci] + 0.045) {
+        front[fc++] = i;
+        if (dp[i] === near[ci] && mat0[ci] < 0) mat0[ci] = i < solid ? bm0[bn0[i]] : PETAL_M;
+      }
     }
 
     /* shade the survivors */
     var acc = this.colorAcc, cnt = this.countAcc;
     for (i = 0; i < total; i++) { acc[i*3] = 0; acc[i*3+1] = 0; acc[i*3+2] = 0; cnt[i] = 0; }
     var mat = this.material;
-    for (i = 0; i < total; i++) mat[i] = -1;
     var bn = B.nrm, bno = B.nrmOpen, bc = B.color, bm = B.material, fr = this.bo.fresh, op = this.bo.opened;
     var pn = this.po.nrm, pid = this.po.ids, pcol = P.colors;
     var sunSweep = SUN_DRIFT * Math.sin(phase);
+    /* shade a sample of the front points: the cells were already marked by the
+       filter pass above, and a cell averages ten points, so every other one
+       keeps the colour while halving the per-point lighting work */
     for (var f = 0; f < fc; f++) {
       var p = front[f];
+      var cidx0 = cl[p];
+      if ((p & 1) && cnt[cidx0] > 0) continue;
       var nx, ny, nz, r, g, b, material, fresh;
       if (p < solid) {
         var o3 = p * 3, bid = this.bo.ids[p], opv = op[p];
@@ -1095,12 +1104,11 @@
       this.shadeBuf[oo+1] = g * lg + sh + GLOW_COLOR[1] * fresh;
       this.shadeBuf[oo+2] = b * lb + sh + GLOW_COLOR[2] * fresh;
 
-      var cidx = cl[p];
+      var cidx = cidx0;
       acc[cidx*3] += this.shadeBuf[oo];
       acc[cidx*3+1] += this.shadeBuf[oo+1];
       acc[cidx*3+2] += this.shadeBuf[oo+2];
       cnt[cidx]++;
-      if (dp[p] === near[cidx] && mat[cidx] < 0) mat[cidx] = material;
     }
     for (i = 0; i < total; i++) {
       var n2 = cnt[i] || 1;
