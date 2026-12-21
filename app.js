@@ -189,6 +189,9 @@
     if (!ctx) return;
 
     var dpr = 1, W = 0, H = 0;
+    /* the petals are a full-width canvas: only fall while the hero is on
+       screen, and never faster than 30fps */
+    var onScreen = true, lastDraw = 0;
     /* The petals belong to the bouquet, so they drift in its own column
        instead of across the whole hero. The band is measured from the
        bouquet element and falls back to the middle of the hero. */
@@ -206,7 +209,7 @@
       if (bandR - bandL < 70) { bandL = W / 2 - 45; bandR = W / 2 + 45; }
     }
     function resize() {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       var rect = canvas.getBoundingClientRect();
       W = rect.width || window.innerWidth;
       H = rect.height || window.innerHeight;
@@ -273,11 +276,24 @@
     var running = true;
     document.addEventListener("visibilitychange", function () {
       running = !document.hidden;
-      if (running) requestAnimationFrame(frame);
+      lastDraw = 0;
+      if (running && onScreen) requestAnimationFrame(frame);
     });
 
-    function frame() {
-      if (!running) return;
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (es) {
+        onScreen = es[0].isIntersecting;
+        lastDraw = 0;
+        if (onScreen && running) requestAnimationFrame(frame);
+      }, { threshold: 0.01 }).observe(canvas);
+    }
+
+    function frame(now) {
+      if (!running || !onScreen) return;
+      requestAnimationFrame(frame);
+      if (!lastDraw) lastDraw = now;
+      if (now - lastDraw < 1000 / 30) return;
+      lastDraw = now;
       ctx.clearRect(0, 0, W, H);
 
       for (var i = 0; i < list.length; i++) {
@@ -331,8 +347,6 @@
         ctx.fill();
         ctx.restore();
       }
-
-      requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
   })();
