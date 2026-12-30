@@ -115,16 +115,19 @@
     ".ny-play svg{width:2.8rem;height:2.8rem;filter:drop-shadow(0 0 20px rgba(230,199,155,.55));}",
     ".ny-play[hidden]{display:none;}",
 
-    /* ---- the rose, bottom-left of the message ---- */
-    ".ny-foot{display:flex;justify-content:flex-end;margin-top:2.1rem;}",
-    ".ny-rose{display:block;width:clamp(88px,16vw,132px);pointer-events:none;opacity:0;",
+    /* ---- the closing lines, with the rose beside them and the date under it ---- */
+    ".ny-close{display:flex;align-items:flex-end;gap:clamp(.9rem,3.6vw,1.7rem);margin-top:1.3em;}",
+    ".ny-close .ny-stanza.ny-last{margin-top:0;flex:1 1 auto;min-width:0;",
+    "font-size:clamp(1.4rem,6.4vw,2.2rem);}",
+    ".ny-side{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:.75rem;}",
+    ".ny-rose{display:block;width:clamp(78px,17vw,124px);pointer-events:none;opacity:0;",
     "transition:opacity 1.9s ease;}",
     ".ny-rose img{width:100%;height:auto;display:block;",
     "filter:drop-shadow(0 0 26px rgba(230,199,155,.16));}",
     ".ny-revealed .ny-rose,.ny-instant .ny-rose{opacity:.92;}",
 
     /* ---- the date, under the message ---- */
-    ".ny-date{margin:2.6rem 0 0;font-family:var(--font-ui);font-weight:400;",
+    ".ny-date{margin:0;font-family:var(--font-ui);font-weight:400;",
     "font-size:clamp(.68rem,2.9vw,.78rem);color:rgba(247,239,231,.38);opacity:0;",
     "transition:opacity 2s ease;}",
     ".ny-revealed .ny-date{opacity:1;}",
@@ -210,6 +213,20 @@
       lastEnd = Math.max(lastEnd, start + (n - 1) * WORD_STEP + WORD_MS);
       msg.appendChild(block);
     });
+
+    /* The closing stanza sits beside the rose, so the rose belongs to the
+       message instead of floating on its own under it. */
+    var side = document.getElementById("nySide");
+    var lastStanza = msg.lastElementChild;
+    if (side && lastStanza) {
+      var row = document.createElement("div");
+      row.className = "ny-close";
+      msg.removeChild(lastStanza);
+      if (side.parentNode) side.parentNode.removeChild(side);
+      row.appendChild(lastStanza);
+      row.appendChild(side);
+      msg.appendChild(row);
+    }
     if (dateEl) dateEl.style.transitionDelay = Math.max(0, lastEnd + 250) + "ms";
   })();
 
