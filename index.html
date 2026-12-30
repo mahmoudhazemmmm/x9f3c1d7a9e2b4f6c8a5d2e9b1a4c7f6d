@@ -113,12 +113,25 @@
       </div>
     </div>
 
+    <div class="ny-video" id="nyVideoStage" hidden>
+      <video id="nyVideo" src="assets/photos/tik.mp4" playsinline preload="metadata" muted></video>
+      <button class="ny-play" id="nyPlay" type="button" aria-label="شغّل الفيديو" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor" /></svg>
+      </button>
+    </div>
+
     <div class="ny-reveal" id="nyReveal" aria-live="polite" hidden>
       <span class="ny-halo" aria-hidden="true"></span>
       <span class="ny-sweep" aria-hidden="true"></span>
       <span class="ny-sparks" id="nySparks" aria-hidden="true"></span>
       <div class="ny-msg" id="nyMessage"></div>
       <p class="ny-date" id="nyDate">١ يناير ٢٠٢٧</p>
+      <div class="ny-foot">
+        <picture class="ny-rose">
+          <source srcset="assets/crystal-rose.webp" type="image/webp" />
+          <img src="assets/crystal-rose.png" alt="" width="540" height="960" loading="lazy" decoding="async" />
+        </picture>
+      </div>
     </div>
   </div>
 </section>
@@ -275,6 +288,33 @@
   </div>
 </section>
 
+<!-- ============ VIDEOS ============ -->
+<section class="section videos" id="videos">
+  <div class="wrap">
+    <p class="eyebrow reveal">فيديوهات</p>
+    <h2 class="section-title reveal">حاجات بتتحفظ بالصوت</h2>
+    <p class="section-sub reveal">دوسي على أي واحدة تشتغل.</p>
+
+    <div class="video-grid">
+      <figure class="video-card reveal">
+        <video src="assets/photos/video_2026-12-30_19-13-27.mp4" preload="metadata" playsinline></video>
+        <button class="video-play" type="button" aria-label="شغّل الفيديو">
+          <span class="video-play-ring" aria-hidden="true"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor" /></svg>
+        </button>
+      </figure>
+
+      <figure class="video-card reveal" data-delay="120">
+        <video src="assets/photos/video_2026-12-30_19-13-28.mp4" preload="metadata" playsinline></video>
+        <button class="video-play" type="button" aria-label="شغّل الفيديو">
+          <span class="video-play-ring" aria-hidden="true"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor" /></svg>
+        </button>
+      </figure>
+    </div>
+  </div>
+</section>
+
 <!-- ============ SONG ============ -->
 <section class="section song" id="song">
   <div class="wrap narrow center">
@@ -347,5 +387,6 @@
 <script src="gate.js"></script>
 <script src="deck.js"></script>
 <script src="newyear.js"></script>
+<script src="videos.js"></script>
 </body>
 </html>
