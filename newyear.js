@@ -103,6 +103,26 @@
     ".ny-revealed .ny-spark{animation:nySpark var(--dur,6.5s) ease-in-out var(--delay,.6s) 1 both;}",
     "@keyframes nySpark{0%{opacity:0;transform:translateY(0) scale(.6)}26%{opacity:.85}72%{opacity:.4}100%{opacity:0;transform:translateY(-5.5rem) scale(1)}}",
 
+    /* ---- the video that plays first, before the message ---- */
+    ".ny-video{position:relative;margin:0 auto;width:min(100%,24rem);border-radius:20px;overflow:hidden;",
+    "background:#07050a;opacity:0;transform:translateY(.6rem);",
+    "transition:opacity 1s var(--ease),transform 1s var(--ease);}",
+    ".ny-video.on{opacity:1;transform:none;}",
+    ".ny-video.ny-out{opacity:0;transform:translateY(-.4rem);}",
+    ".ny-video video{display:block;width:100%;height:auto;max-height:66svh;object-fit:contain;background:#07050a;}",
+    ".ny-play{position:absolute;inset:0;display:grid;place-items:center;border:0;cursor:pointer;",
+    "color:#fff6ea;background:radial-gradient(circle at 50% 50%,rgba(10,7,9,.32),rgba(10,7,9,.72));}",
+    ".ny-play svg{width:2.8rem;height:2.8rem;filter:drop-shadow(0 0 20px rgba(230,199,155,.55));}",
+    ".ny-play[hidden]{display:none;}",
+
+    /* ---- the rose, bottom-left of the message ---- */
+    ".ny-foot{display:flex;justify-content:flex-end;margin-top:2.1rem;}",
+    ".ny-rose{display:block;width:clamp(88px,16vw,132px);pointer-events:none;opacity:0;",
+    "transition:opacity 1.9s ease;}",
+    ".ny-rose img{width:100%;height:auto;display:block;",
+    "filter:drop-shadow(0 0 26px rgba(230,199,155,.16));}",
+    ".ny-revealed .ny-rose,.ny-instant .ny-rose{opacity:.92;}",
+
     /* ---- the date, under the message ---- */
     ".ny-date{margin:2.6rem 0 0;font-family:var(--font-ui);font-weight:400;",
     "font-size:clamp(.68rem,2.9vw,.78rem);color:rgba(247,239,231,.38);opacity:0;",
@@ -122,6 +142,7 @@
     ".ny-w{animation:none !important;opacity:1;transform:none;filter:none;}",
     ".ny-sweep,.ny-halo,.ny-sparks{display:none;}",
     ".ny-date{transition:none;opacity:1;}",
+    ".ny-video,.ny-rose{transition:none;}",
     "#newyear::before{transition:none;}",
     "}"
   ].join("");
@@ -138,6 +159,9 @@
   var elM = document.getElementById("nyMins");
   var elS = document.getElementById("nySecs");
   var sparks = document.getElementById("nySparks");
+  var stage = document.getElementById("nyVideoStage");
+  var video = document.getElementById("nyVideo");
+  var playBtn = document.getElementById("nyPlay");
   if (!root || !count || !reveal || !msg) return;
 
   var style = document.createElement("style");
@@ -205,6 +229,7 @@
 
   /* ---------- state ---------- */
   var done = false;
+  var revealed = false;
   var interval = null;
   var timeout = null;
 
@@ -239,15 +264,11 @@
 
   /* The message has landed. "instant" is the case where the page is opened
      after midnight: it is simply there, with no countdown and nothing moving. */
-  function show(instant) {
-    if (done) return;
-    done = true;
-    stopTimers();
+  function revealNow(instant) {
+    if (revealed) return;
+    revealed = true;
 
     reveal.hidden = false;
-    if (wrap) wrap.classList.add("ny-out");
-    window.setTimeout(function () { if (wrap) wrap.hidden = true; }, reduce ? 0 : 820);
-
     if (instant || reduce) { settle(); return; }
     if (inView()) { root.classList.add("ny-revealed"); return; }
 
@@ -268,11 +289,78 @@
     io.observe(reveal);
   }
 
+  /* The clock has passed: the countdown gives way to the video, and the
+     message waits for the video to end. */
+  function show(instant) {
+    if (done) return;
+    done = true;
+    stopTimers();
+
+    if (wrap) wrap.classList.add("ny-out");
+    window.setTimeout(function () { if (wrap) wrap.hidden = true; }, reduce ? 0 : 820);
+
+    if (instant || !stage || !video) { revealNow(instant || reduce); return; }
+    playVideo();
+  }
+
+  var videoStarted = false;
+  var videoGuard = null;
+
+  function playVideo() {
+    videoStarted = true;
+    stage.hidden = false;
+    window.requestAnimationFrame(function () { stage.classList.add("on"); });
+
+    try { video.currentTime = 0; } catch (e) {}
+    video.muted = false;                 // sound if the browser allows it
+    var p = video.play();
+    if (p && p.catch) {
+      p.catch(function () {
+        video.muted = true;              // otherwise play it silently
+        var p2 = video.play();
+        if (p2 && p2.catch) p2.catch(function () { if (playBtn) playBtn.hidden = false; });
+      });
+    }
+
+    /* A guard, not the trigger: if the file stalls and never reports its end,
+       she must still get the message. It sits well past the video's length. */
+    var secs = isFinite(video.duration) && video.duration > 1 ? video.duration : 60;
+    videoGuard = window.setTimeout(finishVideo, secs * 1500 + 12000);
+  }
+
+  function finishVideo() {
+    if (!videoStarted || revealed) return;
+    if (videoGuard) { clearTimeout(videoGuard); videoGuard = null; }
+    if (stage) {
+      stage.classList.remove("on");
+      stage.classList.add("ny-out");
+      window.setTimeout(function () { stage.hidden = true; }, reduce ? 0 : 900);
+    }
+    revealNow(false);
+  }
+
+  if (video) {
+    video.addEventListener("ended", finishVideo);
+    video.addEventListener("error", function () { if (videoStarted) finishVideo(); });
+    video.addEventListener("playing", function () { if (playBtn) playBtn.hidden = true; });
+  }
+  if (playBtn && video) {
+    playBtn.addEventListener("click", function () {
+      playBtn.hidden = true;
+      var p = video.play();
+      if (p && p.catch) p.catch(function () {});
+    });
+  }
+
   function tick() {
     if (done) return;
     var remaining = NY_TARGET - Date.now();
     if (remaining <= 0) { show(false); return; }
     paint(remaining);
+    if (video && remaining < 120000 && video.getAttribute("preload") !== "auto") {
+      video.setAttribute("preload", "auto");
+      try { video.load(); } catch (e) {}
+    }
   }
 
   /* ---------- start ---------- */
