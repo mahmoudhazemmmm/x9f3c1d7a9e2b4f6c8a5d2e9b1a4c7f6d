@@ -100,6 +100,29 @@
   </div>
 </section>
 
+<!-- ============ NEW YEAR ============ -->
+<section class="section newyear" id="newyear" hidden>
+  <div class="wrap narrow center">
+    <div class="ny-count-wrap" id="nyCountWrap">
+      <p class="eyebrow">باقي على السنة الجديدة</p>
+      <div class="ny-count" id="nyCount" role="timer" aria-live="off" aria-label="الوقت الباقي على السنة الجديدة">
+        <div class="ny-cell" id="nyDaysCell"><b class="ny-num" id="nyDays">٠</b><i class="ny-lab">يوم</i></div>
+        <div class="ny-cell"><b class="ny-num" id="nyHours">٠٠</b><i class="ny-lab">ساعة</i></div>
+        <div class="ny-cell"><b class="ny-num" id="nyMins">٠٠</b><i class="ny-lab">دقيقة</i></div>
+        <div class="ny-cell ny-secs"><b class="ny-num" id="nySecs">٠٠</b><i class="ny-lab">ثانية</i></div>
+      </div>
+    </div>
+
+    <div class="ny-reveal" id="nyReveal" aria-live="polite" hidden>
+      <span class="ny-halo" aria-hidden="true"></span>
+      <span class="ny-sweep" aria-hidden="true"></span>
+      <span class="ny-sparks" id="nySparks" aria-hidden="true"></span>
+      <div class="ny-msg" id="nyMessage"></div>
+      <p class="ny-date" id="nyDate">١ يناير ٢٠٢٧</p>
+    </div>
+  </div>
+</section>
+
 <!-- ============ TRAITS ============ -->
 <section class="section traits" id="traits">
   <div class="wrap">
@@ -323,5 +346,6 @@
 <script src="counters.js"></script>
 <script src="gate.js"></script>
 <script src="deck.js"></script>
+<script src="newyear.js"></script>
 </body>
 </html>
